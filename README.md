@@ -1,5 +1,5 @@
-[![Build Status](https://circleci.com/gh/Shopify/go-lua.png?circle-token=997f951c602c0c63a263eba92975428a49ee4c2e)](https://circleci.com/gh/Shopify/go-lua)
-[![GoDoc](https://godoc.org/github.com/Shopify/go-lua?status.png)](https://godoc.org/github.com/Shopify/go-lua)
+[![Test](https://github.com/riadafridishibly/go-lua/actions/workflows/test.yml/badge.svg)](https://github.com/riadafridishibly/go-lua/actions/workflows/test.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/riadafridishibly/go-lua.svg)](https://pkg.go.dev/github.com/riadafridishibly/go-lua)
 
 A Lua VM in pure Go
 ===================
@@ -13,13 +13,30 @@ Usage
 
 go-lua is intended to be used as a Go package. It does not include a command to run the interpreter. To start using the library, run:
 ```sh
-go get github.com/Shopify/go-lua
+go get github.com/riadafridishibly/go-lua
 ```
 
-To develop & test go-lua, you'll also need the [lua-tests](https://github.com/Shopify/lua-tests) submodule checked out:
+To develop & test go-lua, you'll also need the official [Lua test suite](http://www.lua.org/tests/). It isn't
+checked into this repository; fetch it with:
 ```sh
-git submodule update --init
+./scripts/fetch-lua-tests.sh
 ```
+
+That downloads `lua-5.2.2-tests.tar.gz` from lua.org, verifies it against `testdata/lua-tests.sha256`, extracts it
+to `testdata/lua-tests/5.2.2/`, and applies `testdata/patches/5.2.2.patch`, which removes the cases go-lua doesn't
+support yet. Fetched suites are gitignored.
+
+To run against another version, pass it to the script and to the tests:
+```sh
+./scripts/fetch-lua-tests.sh 5.3.4
+LUA_TESTS_VERSION=5.3.4 go test ./...
+```
+go-lua targets Lua 5.2, so suites from later versions are expected to fail broadly. If no patch exists for a
+version, the suite runs unmodified.
+
+Tests that need the suite skip cleanly when it hasn't been fetched. Tests that shell out to `luac` additionally
+need a Lua **5.2** compiler, since that's the bytecode dialect go-lua reads and writes; they skip when `luac` is
+missing or is a different version. Set `LUAC` to point at a specific binary if 5.2's isn't first on your `PATH`.
 
 You can then develop with the usual Go commands, e.g.:
 ```sh
@@ -31,7 +48,7 @@ A simple example that loads & runs a Lua script is:
 ```go
 package main
 
-import "github.com/Shopify/go-lua"
+import "github.com/riadafridishibly/go-lua"
 
 func main() {
   l := lua.NewState()
@@ -47,7 +64,7 @@ Status
 
 go-lua has been used in production in Shopify's load generation tool, Genghis, since May 2014, and is also part of Shopify's resiliency tooling.
 
-The core VM and compiler has been ported and tested. The compiler is able to correctly process all Lua source files from the [Lua test suite](https://github.com/Shopify/lua-tests). The VM has been tested to correctly execute over a third of the Lua test cases.
+The core VM and compiler has been ported and tested. The compiler is able to correctly process all Lua source files from the [Lua test suite](http://www.lua.org/tests/). The VM has been tested to correctly execute over a third of the Lua test cases.
 
 Most core Lua libraries are at least partially implemented. Prominent exceptions are regular expressions, coroutines and `string.dump`.
 
@@ -161,4 +178,4 @@ This exercises more of the bytecode interpreter’s inner loop. Here we see the 
 License
 -------
 
-go-lua is licensed under the [MIT license](https://github.com/Shopify/go-lua/blob/master/LICENSE.md).
+go-lua is licensed under the [MIT license](https://github.com/riadafridishibly/go-lua/blob/master/LICENSE.md).

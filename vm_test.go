@@ -2,7 +2,6 @@ package lua
 
 import (
 	"fmt"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -106,7 +105,7 @@ func TestLua(t *testing.T) {
 		l.Field(-1, "traceback")
 		traceback := l.Top()
 		// t.Logf("%#v", l.ToValue(traceback))
-		if err := LoadFile(l, filepath.Join("lua-tests", v.name+".lua"), "text"); err != nil {
+		if err := LoadFile(l, testSuiteFile(t, v.name+".lua"), "text"); err != nil {
 			t.Errorf("'%s' failed: %s", v.name, err.Error())
 		}
 		// l.Call(0, 0)

@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -43,33 +42,25 @@ func TestCorruptTail(t *testing.T) {
 }
 
 func TestUndump(t *testing.T) {
-	_, err := exec.LookPath("luac")
-	if err != nil {
-		t.Skipf("testing undump requires luac: %s", err)
-	}
-	source := filepath.Join("lua-tests", "checktable.lua")
-	binary := filepath.Join("lua-tests", "checktable.bin")
-	if err := exec.Command("luac", "-o", binary, source).Run(); err != nil {
-		t.Fatalf("luac failed to compile %s: %s", source, err)
-	}
+	source, binary := compileTestSuiteFile(t, "checktable.lua")
 	file, err := os.Open(binary)
 	if err != nil {
-		t.Fatal("couldn't open checktable.bin")
+		t.Fatalf("couldn't open %s: %s", binary, err)
 	}
 	l := NewState()
 	closure, err := l.undump(file, "test")
 	if err != nil {
 		offset, _ := file.Seek(0, 1)
-		t.Error("unexpected error", err, "at file offset", offset)
+		t.Fatal("unexpected error", err, "at file offset", offset)
 	}
 	if closure == nil {
-		t.Error("closure was nil")
+		t.Fatal("closure was nil")
 	}
 	p := closure.prototype
 	if p == nil {
 		t.Fatal("prototype was nil")
 	}
-	validate("@lua-tests/checktable.lua", p.source, "as source file name", t)
+	validate("@"+filepath.ToSlash(source), p.source, "as source file name", t)
 	validate(23, len(p.code), "instructions", t)
 	validate(8, len(p.constants), "constants", t)
 	validate(4, len(p.prototypes), "prototypes", t)
