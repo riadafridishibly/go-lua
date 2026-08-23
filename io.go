@@ -7,9 +7,11 @@ import (
 	"os"
 )
 
-const fileHandle = "FILE*"
-const input = "_IO_input"
-const output = "_IO_output"
+const (
+	fileHandle = "FILE*"
+	input      = "_IO_input"
+	output     = "_IO_output"
+)
 
 type stream struct {
 	f     *os.File
@@ -51,7 +53,7 @@ func forceOpen(l *State, name, mode string) {
 	s := newFile(l)
 	flags, err := flags(mode)
 	if err == nil {
-		s.f, err = os.OpenFile(name, flags, 0666)
+		s.f, err = os.OpenFile(name, flags, 0o666)
 	}
 	if err != nil {
 		Errorf(l, fmt.Sprintf("cannot open file '%s' (%s)", name, err.Error()))
@@ -220,7 +222,7 @@ var ioLibrary = []RegistryFunction{
 		flags, err := flags(OptString(l, 2, "r"))
 		s := newFile(l)
 		ArgumentCheck(l, err == nil, 2, "invalid mode")
-		s.f, err = os.OpenFile(name, flags, 0666)
+		s.f, err = os.OpenFile(name, flags, 0o666)
 		if err == nil {
 			return 1
 		}

@@ -3,9 +3,9 @@ name: go-lua
 up:
   - go: 1.22.1
   - custom:
-      name: Initializing submodules
-      met?: test -f lua-tests/.git
-      meet: git submodule update --init
+      name: Fetching the Lua test suite
+      met?: test -d testdata/lua-tests/5.2.2
+      meet: ./scripts/fetch-lua-tests.sh 5.2.2
   - custom:
       name: Lua version check
       met?: |
@@ -19,5 +19,5 @@ up:
 
 commands:
   test:
-    run: go test -v -tags=!skip ./...
+    run: go test -v ./...
     desc: "run unit tests"

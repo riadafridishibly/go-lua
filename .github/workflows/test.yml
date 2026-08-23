@@ -1,0 +1,41 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lua-tests: ["5.2.0", "5.2.1", "5.2.2"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install Lua 5.2
+        run: sudo apt-get update && sudo apt-get install -y lua5.2
+
+      - name: System information
+        run: |
+          go version
+          lua5.2 -v
+          luac5.2 -v
+
+      - name: Fetch the Lua ${{ matrix.lua-tests }} test suite
+        run: ./scripts/fetch-lua-tests.sh ${{ matrix.lua-tests }}
+
+      - name: Build
+        run: go build -v ./...
+
+      - name: Test
+        env:
+          LUA_TESTS_VERSION: ${{ matrix.lua-tests }}
+          LUAC: luac5.2
+        run: go test -v -race ./...
