@@ -397,7 +397,10 @@ func (l *State) ProtectedCallWithContinuation(argCount, resultCount, errorFuncti
 	l.checkResults(argCount, resultCount)
 	if errorFunction != 0 {
 		apiCheckStackIndex(errorFunction, l.indexToValue(errorFunction))
-		errorFunction = l.AbsIndex(errorFunction)
+		// errorMessage indexes l.stack directly, and protectedCall stores this
+		// in l.errorFunction verbatim, so resolve to a raw slot rather than an
+		// API index relative to the calling frame.
+		errorFunction = l.callInfo.function + l.AbsIndex(errorFunction)
 	}
 
 	f := l.top - (argCount + 1)

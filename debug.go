@@ -133,7 +133,23 @@ func (l *State) errorMessage() {
 		l.top++
 		l.call(l.top-2, 1, false)
 	}
-	l.throw(RuntimeError(CheckString(l, -1)))
+	l.throw(RuntimeError(l.errorText(-1)))
+}
+
+// errorText renders the error object at index for the Go-side error value
+// without consuming it: the Lua object stays on the stack so that
+// setErrorObject can hand it back to the protected caller unchanged.
+func (l *State) errorText(index int) string {
+	if s, ok := l.indexToValue(index).(string); ok {
+		return s
+	}
+	index = l.AbsIndex(index)
+	s, ok := ToStringMeta(l, index)
+	l.Pop(1)
+	if !ok {
+		return fmt.Sprintf("(error object is a %s value)", TypeNameOf(l, index))
+	}
+	return s
 }
 
 // SetDebugHook sets the debugging hook function.

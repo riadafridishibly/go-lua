@@ -117,8 +117,11 @@ func (r *genericReader) Read(b []byte) (n int, err error) {
 var baseLibrary = []RegistryFunction{
 	{"assert", func(l *State) int {
 		if !l.ToBoolean(1) {
-			Errorf(l, "%s", OptString(l, 2, "assertion failed!"))
-			panic("unreachable")
+			CheckAny(l, 1)
+			l.Remove(1)
+			l.PushString("assertion failed!")
+			l.SetTop(1) // leave only the message, the default one if none was given
+			return baseError(l)
 		}
 		return l.Top()
 	}},
@@ -151,17 +154,7 @@ var baseLibrary = []RegistryFunction{
 		l.CallWithContinuation(0, MultipleReturns, 0, continuation)
 		return continuation(l)
 	}},
-	{"error", func(l *State) int {
-		level := OptInteger(l, 2, 1)
-		l.SetTop(1)
-		if l.IsString(1) && level > 0 {
-			Where(l, level)
-			l.PushValue(1)
-			l.Concat(2)
-		}
-		l.Error()
-		panic("unreachable")
-	}},
+	{"error", baseError},
 	{"getmetatable", func(l *State) int {
 		CheckAny(l, 1)
 		if !l.MetaTable(1) {
@@ -316,6 +309,21 @@ var baseLibrary = []RegistryFunction{
 		l.Replace(2)
 		return finishProtectedCall(l, nil == l.ProtectedCallWithContinuation(n-2, MultipleReturns, 1, 0, protectedCallContinuation))
 	}},
+}
+
+// baseError implements the error global. A string message is prefixed with the
+// position of level, as PUC Lua does; any other object, numbers included, is
+// raised untouched so that pcall hands it back unchanged.
+func baseError(l *State) int {
+	level := OptInteger(l, 2, 1)
+	l.SetTop(1)
+	if l.TypeOf(1) == TypeString && level > 0 {
+		Where(l, level)
+		l.PushValue(1)
+		l.Concat(2)
+	}
+	l.Error()
+	panic("unreachable")
 }
 
 // BaseOpen opens the basic library. Usually passed to Require.
