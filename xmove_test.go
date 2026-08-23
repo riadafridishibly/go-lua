@@ -85,14 +85,14 @@ func TestXMoveMovesThreadIdentity(t *testing.T) {
 }
 
 // Setting and reading a debug hook goes through XMove, since the hooks are held
-// in a registry table keyed by the thread they belong to. The mask is left empty
-// so that nothing actually fires; see TestDebugCountHookFires for that.
+// in a registry table keyed by the thread they belong to.
 func TestDebugHookRoundTrip(t *testing.T) {
 	testString(t, `
 		local f = function () end
-		debug.sethook(f, "")
-		local hook = debug.gethook()
+		debug.sethook(f, "l")
+		local hook, mask = debug.gethook()
 		assert(hook == f, "gethook should return the function given to sethook")
+		assert(mask == "l", "gethook should report the mask, got "..tostring(mask))
 		debug.sethook()
 		assert(debug.gethook() == nil, "clearing the hook should leave none behind")
 	`)

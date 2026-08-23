@@ -227,6 +227,7 @@ func (l *State) traceExecution() {
 		callInfo.clearCallStatus(callStatusHookYielded)
 		return
 	}
+	callInfo.savedPC++ // hooks assume 'pc' is already incremented
 	if countHook {
 		l.hook(HookCount, -1)
 	}
@@ -243,11 +244,12 @@ func (l *State) traceExecution() {
 		if countHook {
 			l.hookCount = 1
 		}
-		callInfo.savedPC--
+		callInfo.savedPC-- // undo increment: resume will redo it
 		callInfo.setCallStatus(callStatusHookYielded)
 		callInfo.function = l.top - 1
 		panic("Not implemented - use goroutines to emulate yield")
 	}
+	callInfo.savedPC-- // correct 'pc'
 }
 
 type engine struct {
