@@ -8,6 +8,28 @@ go-lua is a port of the Lua 5.2 VM to pure Go. It is compatible with binary file
 
 The motivation is to enable simple scripting of Go applications. For example, it is used to describe flows in [Shopify's](http://www.shopify.com/) load generation tool, Genghis.
 
+Fork changes
+------------
+
+This is a fork of [Shopify/go-lua](https://github.com/Shopify/go-lua) with the error path corrected so that a
+raised value survives `pcall` intact:
+
+- **Non-string error objects survive a raise.** `errorMessage` rendered the object with `CheckString`, which
+  raises on anything but a string and so replaced the object with a `string expected, got table` message.
+  It now renders the text without consuming the value, honouring `__tostring` and falling back to PUC's own
+  `(error object is a %s value)`.
+- **`xpcall` calls the handler it was given.** `ProtectedCallWithContinuation` stored `errorFunction` as an API
+  index, but `errorMessage` reads it as a raw `l.stack` slot. `xpcall` passes index 1, so the handler resolved to
+  whatever sat near the stack bottom — usually the running chunk, which re-entered itself and looped forever.
+- **`assert(false, obj)` propagates its message object** instead of forcing it through `OptString`. It now
+  mirrors PUC's `luaB_assert`, delegating to `error` at level 1.
+- **`error(v)` prefixes the position only for a real string.** The guard was `IsString`, which accepts numbers by
+  coercion, so `error(42)` came back as `"chunk:1: 42"`. It is now `TypeOf(1) == TypeString`, and `error(42)`
+  returns the number `42`.
+
+The official Lua 5.2.2 suite shows an identical pass/fail set before and after these changes. The files still
+failing need the pattern engine, coroutines, or `io`, none of which go-lua implements.
+
 Usage
 -----
 
@@ -23,8 +45,9 @@ checked into this repository; fetch it with:
 ```
 
 That downloads `lua-5.2.2-tests.tar.gz` from lua.org, verifies it against `testdata/lua-tests.sha256`, extracts it
-to `testdata/lua-tests/5.2.2/`, and applies `testdata/patches/5.2.2.patch`, which removes the cases go-lua doesn't
-support yet. Fetched suites are gitignored.
+to `testdata/lua-tests/5.2.2/`, and applies `testdata/patches/5.2.patch`, which removes the cases go-lua doesn't
+support yet. Patches are matched on the exact version first (`5.2.2.patch`), then on the minor version
+(`5.2.patch`). Fetched suites are gitignored.
 
 To run against another version, pass it to the script and to the tests:
 ```sh
