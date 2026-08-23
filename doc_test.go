@@ -1,7 +1,7 @@
 package lua_test
 
 import (
-	"github.com/Shopify/go-lua"
+	"github.com/riadafridishibly/go-lua"
 )
 
 // This example receives a variable number of numerical arguments and returns their average and sum.
