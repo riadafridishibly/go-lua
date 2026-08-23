@@ -194,8 +194,6 @@ type Hook func(state *State, activationRecord Debug)
 // A Function is a Go function intended to be called from Lua.
 type Function func(state *State) int
 
-// TODO XMove(from, to State, n int)
-//
 // Set functions (stack -> Lua)
 // RawSetValue(index int, p interface{})
 //
@@ -608,6 +606,30 @@ func (l *State) Replace(index int) {
 	l.checkElementCount(1)
 	l.move(index, l.stack[l.top-1])
 	l.top--
+}
+
+// XMove pops n values from the stack of from and pushes them onto the stack of
+// to, preserving their order. Both threads must belong to the same state, and
+// to must already have room for n more values; use CheckStack to reserve it.
+// Moving a thread onto its own stack is a no-op.
+//
+// http://www.lua.org/manual/5.2/manual.html#lua_xmove
+func XMove(from, to *State, n int) {
+	if from == to {
+		return
+	}
+	from.checkElementCount(n)
+	if apiCheck {
+		if from.global != to.global {
+			panic("moving among independent states")
+		}
+		if to.callInfo.top-to.top < n {
+			panic("not enough stack space")
+		}
+	}
+	from.top -= n
+	copy(to.stack[to.top:to.top+n], from.stack[from.top:from.top+n])
+	to.top += n
 }
 
 // CheckStack ensures that there are at least size free stack slots in the
