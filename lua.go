@@ -203,8 +203,10 @@ type Function func(state *State) int
 // Local(activationRecord *Debug, index int) string
 // SetLocal(activationRecord *Debug, index int) string
 
-type pc int
-type callStatus byte
+type (
+	pc         int
+	callStatus byte
+)
 
 const (
 	callStatusLua                callStatus = 1 << iota // call is running a Lua function
@@ -373,9 +375,9 @@ func (l *State) CallWithContinuation(argCount, resultCount, context int, continu
 //
 // The possible errors are the following:
 //
-//    RuntimeError  a runtime error
-//    MemoryError   allocating memory, the error handler is not called
-//    ErrorError    running the error handler
+//	RuntimeError  a runtime error
+//	MemoryError   allocating memory, the error handler is not called
+//	ErrorError    running the error handler
 //
 // http://www.lua.org/manual/5.2/manual.html#lua_pcall
 func (l *State) ProtectedCall(argCount, resultCount, errorFunction int) error {
@@ -840,7 +842,7 @@ func (l *State) ToGoFunction(index int) Function {
 // Otherwise, it returns nil.
 //
 // http://www.lua.org/manual/5.2/manual.html#lua_touserdata
-func (l *State) ToUserData(index int) interface{} {
+func (l *State) ToUserData(index int) any {
 	if d, ok := l.indexToValue(index).(*userData); ok {
 		return d.data
 	}
@@ -868,7 +870,7 @@ func (l *State) ToThread(index int) *State {
 // Typically, this function is used only for debug information.
 //
 // http://www.lua.org/manual/5.2/manual.html#lua_tovalue
-func (l *State) ToValue(index int) interface{} {
+func (l *State) ToValue(index int) any {
 	v := l.indexToValue(index)
 	switch v := v.(type) {
 	case string, float64, bool, *table, *luaClosure, *goClosure, *goFunction, *State:
@@ -896,7 +898,7 @@ func (l *State) PushString(s string) string { // TODO is it useful to return the
 // numeral), %d and %c (an integer as a byte).
 //
 // http://www.lua.org/manual/5.2/manual.html#lua_pushfstring
-func (l *State) PushFString(format string, args ...interface{}) string {
+func (l *State) PushFString(format string, args ...any) string {
 	n, i := 0, 0
 	for {
 		e := strings.IndexRune(format, '%')
@@ -1022,7 +1024,7 @@ func (l *State) RawGetInt(index, key int) {
 // raw, as it doesn't invoke metamethods.
 //
 // http://www.lua.org/manual/5.2/manual.html#lua_rawgetp
-func (l *State) RawGetValue(index int, p interface{}) {
+func (l *State) RawGetValue(index int, p any) {
 	t := l.indexToValue(index).(*table)
 	l.apiPush(t.at(p))
 }
@@ -1179,13 +1181,13 @@ func (l *State) Error() {
 //
 // A typical traversal looks like this:
 //
-//  // Table is on top of the stack (index -1).
-//  l.PushNil() // Add nil entry on stack (need 2 free slots).
-//  for l.Next(-2) {
-//  	key := lua.CheckString(l, -2)
-//  	val := lua.CheckString(l, -1)
-//  	l.Pop(1) // Remove val, but need key for the next iter.
-//  }
+//	// Table is on top of the stack (index -1).
+//	l.PushNil() // Add nil entry on stack (need 2 free slots).
+//	for l.Next(-2) {
+//		key := lua.CheckString(l, -2)
+//		val := lua.CheckString(l, -1)
+//		l.Pop(1) // Remove val, but need key for the next iter.
+//	}
 //
 // http://www.lua.org/manual/5.2/manual.html#lua_next
 func (l *State) Next(index int) bool {
@@ -1300,7 +1302,7 @@ func (l *State) upValue(f, n int) **upValue {
 // closures share upvalues. Lua closures that share an upvalue (that is, that
 // access a same external local variable) will return identical ids for those
 // upvalue indices.
-func UpValueId(l *State, f, n int) interface{} {
+func UpValueId(l *State, f, n int) any {
 	switch fun := l.indexToValue(f).(type) {
 	case *luaClosure:
 		return *l.upValue(f, n)
@@ -1338,18 +1340,18 @@ func UpValueJoin(l *State, f1, n1, f2, n2 int) {
 // The following example shows how the host program can do the equivalent to
 // this Lua code:
 //
-//		a = f("how", t.x, 14)
+//	a = f("how", t.x, 14)
 //
 // Here it is in Go:
 //
-//		l.Global("f")       // Function to be called.
-//		l.PushString("how") // 1st argument.
-//		l.Global("t")       // Table to be indexed.
-//		l.Field(-1, "x")    // Push result of t.x (2nd arg).
-//		l.Remove(-2)        // Remove t from the stack.
-//		l.PushInteger(14)   // 3rd argument.
-//		l.Call(3, 1)        // Call f with 3 arguments and 1 result.
-//		l.SetGlobal("a")    // Set global a.
+//	l.Global("f")       // Function to be called.
+//	l.PushString("how") // 1st argument.
+//	l.Global("t")       // Table to be indexed.
+//	l.Field(-1, "x")    // Push result of t.x (2nd arg).
+//	l.Remove(-2)        // Remove t from the stack.
+//	l.PushInteger(14)   // 3rd argument.
+//	l.Call(3, 1)        // Call f with 3 arguments and 1 result.
+//	l.SetGlobal("a")    // Set global a.
 //
 // Note that the code above is "balanced": at its end, the stack is back to
 // its original configuration. This is considered good programming practice.
@@ -1456,11 +1458,11 @@ func (l *State) PushBoolean(b bool) { l.apiPush(b) }
 // equality matches the Go rules (http://golang.org/ref/spec#Comparison_operators).
 //
 // http://www.lua.org/manual/5.2/manual.html#lua_pushlightuserdata
-func (l *State) PushLightUserData(d interface{}) { l.apiPush(d) }
+func (l *State) PushLightUserData(d any) { l.apiPush(d) }
 
 // PushUserData is similar to PushLightUserData, but pushes a full userdata
 // onto the stack.
-func (l *State) PushUserData(d interface{}) { l.apiPush(&userData{data: d}) }
+func (l *State) PushUserData(d any) { l.apiPush(&userData{data: d}) }
 
 // Length of the value at index; it is equivalent to the # operator in
 // Lua. The result is pushed on the stack.

@@ -20,7 +20,7 @@ func (l *State) arith(rb, rc value, op tm) value {
 }
 
 func (l *State) tableAt(t value, key value) value {
-	for loop := 0; loop < maxTagLoop; loop++ {
+	for range maxTagLoop {
 		var tm value
 		if table, ok := t.(*table); ok {
 			if result := table.at(key); result != nil {
@@ -42,7 +42,7 @@ func (l *State) tableAt(t value, key value) value {
 }
 
 func (l *State) setTableAt(t value, key value, val value) {
-	for loop := 0; loop < maxTagLoop; loop++ {
+	for range maxTagLoop {
 		var tm value
 		if table, ok := t.(*table); ok {
 			if table.tryPut(l, key, val) {

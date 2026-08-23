@@ -113,8 +113,9 @@ func CallMeta(l *State, index int, event string) bool {
 // ArgumentError raises an error with a standard message that includes extraMessage as a comment.
 //
 // This function never returns. It is an idiom to use it in Go functions as
-//  lua.ArgumentError(l, args, "message")
-//  panic("unreachable")
+//
+//	lua.ArgumentError(l, args, "message")
+//	panic("unreachable")
 func ArgumentError(l *State, argCount int, extraMessage string) {
 	f, ok := Stack(l, 0)
 	if !ok { // no stack frame?
@@ -182,7 +183,9 @@ func tagError(l *State, argCount int, tag Type) { typeError(l, argCount, tag.Str
 // Where pushes onto the stack a string identifying the current position of
 // the control at level in the call stack. Typically this string has the
 // following format:
-//   chunkname:currentline:
+//
+//	chunkname:currentline:
+//
 // Level 0 is the running function, level 1 is the function that called the
 // running function, etc.
 //
@@ -204,9 +207,10 @@ func Where(l *State, level int) {
 // the error occurred, if this information is available.
 //
 // This function never returns. It is an idiom to use it in Go functions as:
-//   lua.Errorf(l, args)
-//   panic("unreachable")
-func Errorf(l *State, format string, a ...interface{}) {
+//
+//	lua.Errorf(l, args)
+//	panic("unreachable")
+func Errorf(l *State, format string, a ...any) {
 	Where(l, 1)
 	l.PushFString(format, a...)
 	l.Concat(2)
@@ -266,7 +270,7 @@ func SetMetaTableNamed(l *State, name string) {
 	l.SetMetaTable(-2)
 }
 
-func TestUserData(l *State, index int, name string) interface{} {
+func TestUserData(l *State, index int, name string) any {
 	if d := l.ToUserData(index); d != nil {
 		if l.MetaTable(index) {
 			if MetaTableNamed(l, name); !l.RawEqual(-1, -2) {
@@ -282,7 +286,7 @@ func TestUserData(l *State, index int, name string) interface{} {
 // CheckUserData checks whether the function argument at index is a userdata
 // of the type name (see NewMetaTable) and returns the userdata (see
 // ToUserData).
-func CheckUserData(l *State, index int, name string) interface{} {
+func CheckUserData(l *State, index int, name string) any {
 	if d := TestUserData(l, index, name); d != nil {
 		return d
 	}
@@ -382,7 +386,7 @@ func SetFunctions(l *State, functions []RegistryFunction, upValueCount uint8) {
 	uvCount := int(upValueCount)
 	CheckStackWithMessage(l, uvCount, "too many upvalues")
 	for _, r := range functions { // fill the table with given functions
-		for i := 0; i < uvCount; i++ { // copy upvalues to the top
+		for range uvCount { // copy upvalues to the top
 			l.PushValue(-uvCount)
 		}
 		l.PushGoClosure(r.Function, upValueCount) // closure with those upvalues

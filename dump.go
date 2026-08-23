@@ -13,7 +13,7 @@ type dumpState struct {
 	err   error
 }
 
-func (d *dumpState) write(data interface{}) {
+func (d *dumpState) write(data any) {
 	if d.err == nil {
 		d.err = binary.Write(d.out, d.order, data)
 	}
@@ -89,7 +89,7 @@ func (d *dumpState) writeString(s string) {
 	ba := []byte(s)
 	size := len(s)
 	if size > 0 {
-		size++ //accounts for 0 byte at the end
+		size++ // accounts for 0 byte at the end
 	}
 	switch header.PointerSize {
 	case 8:

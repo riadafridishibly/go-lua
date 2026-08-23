@@ -13,7 +13,7 @@ func (l *State) pop() value {
 }
 
 type upValue struct {
-	home interface{}
+	home any
 }
 
 type closure interface {
@@ -471,13 +471,7 @@ func (l *State) growStack(n int) {
 		l.throw(ErrorError)
 	} else {
 		needed := l.top + n + extraStack
-		newSize := 2 * len(l.stack)
-		if newSize > maxStack {
-			newSize = maxStack
-		}
-		if newSize < needed {
-			newSize = needed
-		}
+		newSize := max(min(2*len(l.stack), maxStack), needed)
 		if newSize > maxStack { // stack overflow?
 			l.reallocStack(errorStackSize)
 			l.runtimeError("stack overflow")

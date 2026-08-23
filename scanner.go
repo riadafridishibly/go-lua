@@ -5,14 +5,17 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 )
 
-const firstReserved = 257
-const endOfStream = -1
-const maxInt = int(^uint(0) >> 1)
+const (
+	firstReserved = 257
+	endOfStream   = -1
+	maxInt        = int(^uint(0) >> 1)
+)
 
 const (
 	tkAnd = iota + firstReserved
@@ -390,12 +393,7 @@ func (s *scanner) readString() token {
 }
 
 func isReserved(s string) bool {
-	for _, reserved := range tokens[:reservedCount] {
-		if s == reserved {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(tokens[:reservedCount], s)
 }
 
 func (s *scanner) reservedOrName() token {

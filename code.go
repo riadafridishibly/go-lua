@@ -258,20 +258,6 @@ func abs(i int) int {
 	return i
 }
 
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
 func not(b int) int {
 	if b == 0 {
 		return 1
@@ -294,10 +280,12 @@ func (f *function) assert(cond bool)                    { f.p.l.assert(cond) }
 func (f *function) Instruction(e exprDesc) *instruction { return &f.f.code[e.info] }
 func (e exprDesc) hasJumps() bool                       { return e.t != e.f }
 func (e exprDesc) isNumeral() bool                      { return e.kind == kindNumber && e.t == noJump && e.f == noJump }
-func (e exprDesc) isVariable() bool                     { return kindLocal <= e.kind && e.kind <= kindIndexed }
-func (e exprDesc) hasMultipleReturns() bool             { return e.kind == kindCall || e.kind == kindVarArg }
 
-func (f *function) assertEqual(a, b interface{}) {
+func (e exprDesc) isVariable() bool { return kindLocal <= e.kind && e.kind <= kindIndexed }
+
+func (e exprDesc) hasMultipleReturns() bool { return e.kind == kindCall || e.kind == kindVarArg }
+
+func (f *function) assertEqual(a, b any) {
 	if a != b {
 		panic(fmt.Sprintf("%v != %v", a, b))
 	}
