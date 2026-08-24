@@ -38,18 +38,16 @@ func runIsolated(t *testing.T, what string, f func(l *State)) {
 	t.Helper()
 	done := make(chan any, 1)
 	go func() {
-		finished := false
+		// A panic is reported; runtime.Goexit from the deadline hook runs this
+		// defer with a nil recover and sends nothing, leaving the receive below
+		// to report the timeout.
 		defer func() {
 			if r := recover(); r != nil {
 				done <- r
-			} else if finished {
-				done <- nil
 			}
-			// The deadline hook sends nothing, leaving the receive below to
-			// report the timeout after the goroutine has already stopped.
 		}()
 		f(newTestState(time.Now().Add(luaTestTimeout)))
-		finished = true
+		done <- nil
 	}()
 	select {
 	case r := <-done:

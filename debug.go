@@ -152,18 +152,18 @@ func (l *State) errorText(index int) string {
 
 // renderWithToString calls the __tostring metamethod of the object at index, if
 // it has one. That metamethod is Lua code and can itself raise, so it runs
-// protected and with the message handler detached: an error inside it must
+// through protectedCall with no message handler: an error inside it must
 // neither replace the object being propagated nor re-enter errorMessage and run
-// the handler a second time.
+// the handler a second time. protectedCall unwinds its own frame, and resetting
+// top drops whatever it left above the error object.
 func (l *State) renderWithToString(index int) (s string, ok bool) {
-	callInfo, top, errorFunction := l.callInfo, l.top, l.errorFunction
-	l.errorFunction = 0
-	err := l.protect(func() {
+	top := l.top
+	err := l.protectedCall(func() {
 		if CallMeta(l, index, "__tostring") {
 			s, ok = l.ToString(-1)
 		}
-	})
-	l.callInfo, l.top, l.errorFunction = callInfo, top, errorFunction
+	}, top, 0)
+	l.top = top
 	return s, ok && err == nil
 }
 

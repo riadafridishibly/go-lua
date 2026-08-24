@@ -151,7 +151,20 @@ var baseLibrary = []RegistryFunction{
 		l.CallWithContinuation(0, MultipleReturns, 0, continuation)
 		return continuation(l)
 	}},
-	{"error", baseError},
+	{"error", func(l *State) int {
+		level := OptInteger(l, 2, 1)
+		l.SetTop(1)
+		// Only a real string takes the position prefix. IsString would accept a
+		// number by coercion; any other object, numbers included, is raised
+		// untouched so that pcall hands it back unchanged.
+		if l.TypeOf(1) == TypeString && level > 0 {
+			Where(l, level)
+			l.PushValue(1)
+			l.Concat(2)
+		}
+		l.Error()
+		panic("unreachable")
+	}},
 	{"getmetatable", func(l *State) int {
 		CheckAny(l, 1)
 		if !l.MetaTable(1) {
@@ -306,21 +319,6 @@ var baseLibrary = []RegistryFunction{
 		l.Replace(2)
 		return finishProtectedCall(l, nil == l.ProtectedCallWithContinuation(n-2, MultipleReturns, 1, 0, protectedCallContinuation))
 	}},
-}
-
-// baseError implements the error global. A string message is prefixed with the
-// position of level, as PUC Lua does; any other object, numbers included, is
-// raised untouched so that pcall hands it back unchanged.
-func baseError(l *State) int {
-	level := OptInteger(l, 2, 1)
-	l.SetTop(1)
-	if l.TypeOf(1) == TypeString && level > 0 {
-		Where(l, level)
-		l.PushValue(1)
-		l.Concat(2)
-	}
-	l.Error()
-	panic("unreachable")
 }
 
 // BaseOpen opens the basic library. Usually passed to Require.
