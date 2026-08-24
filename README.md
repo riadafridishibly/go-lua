@@ -8,6 +8,48 @@ go-lua is a port of the Lua 5.2 VM to pure Go. It is compatible with binary file
 
 The motivation is to enable simple scripting of Go applications. For example, it is used to describe flows in [Shopify's](http://www.shopify.com/) load generation tool, Genghis.
 
+Fork changes
+------------
+
+This is a fork of [Shopify/go-lua](https://github.com/Shopify/go-lua). The module is renamed to
+`github.com/riadafridishibly/go-lua`; everything below is the complete list of behavioural differences.
+
+### Error path
+
+The error path is corrected so that a raised value survives `pcall` intact:
+
+- **Non-string error objects survive a raise.** `errorMessage` rendered the object with `CheckString`, which
+  raises on anything but a string and so replaced the object with a `string expected, got table` message.
+  It now renders the text without consuming the value. A `__tostring` metamethod is honoured, but it is Lua
+  code that can itself raise, so it runs protected and with the message handler detached: an error inside it
+  neither replaces the object being propagated nor calls the handler a second time. Objects with no
+  `__tostring`, and metamethods that fail or return a non-string, fall back to `(error object is a %s value)`
+  rather than to a rendered heap address.
+- **`xpcall` calls the handler it was given.** `ProtectedCallWithContinuation` stored `errorFunction` as an API
+  index, but `errorMessage` reads it as a raw `l.stack` slot. `xpcall` passes index 1, so the handler resolved to
+  whatever sat near the stack bottom — usually the running chunk, which re-entered itself and looped forever.
+- **`error(v)` prefixes the position only for a real string.** The guard was `IsString`, which accepts numbers by
+  coercion, so `error(42)` came back as `"chunk:1: 42"`. It is now `TypeOf(1) == TypeString`, and `error(42)`
+  returns the number `42`.
+
+The official Lua 5.2.2 suite shows an identical pass/fail set before and after these changes. The files still
+failing need the pattern engine, coroutines, or `io`, none of which go-lua implements.
+
+### Other fixes
+
+- **A constant index too large for `Bx` emits `LOADKX`.** `EncodeConstant` split such an index across a trailing
+  `EXTRAARG` but emitted `LOADK`, whose handler does not consume the follower. The register got constant 0 and
+  the orphaned `EXTRAARG` reached the dispatch loop, which panics on it. It now emits `opLoadConstantEx`, as
+  PUC's `luaK_codek` does. A table constructor with more than 262143 constants is enough to hit it.
+- **Line hooks no longer panic at function entry.** `traceExecution` indexed `lineInfo[savedPC-1]` while
+  `savedPC` was still 0, so entering a function with `MaskLine` armed panicked with `index out of range [-1]`,
+  and `currentLine` reported the previous instruction's line to anything calling `Info` from inside a hook.
+  `savedPC` is now advanced for the duration of the trace, as `callHook` already did, and line traces match
+  reference Lua.
+- **`XMove` is implemented.** Both call sites in `debug.go` stood behind an unconditional panic, so
+  `debug.gethook` and `debug.sethook` could not take their optional thread argument — there was no way to get a
+  thread onto the stack holding the weak-keyed `_HKEY` registry table.
+
 Usage
 -----
 
@@ -23,8 +65,9 @@ checked into this repository; fetch it with:
 ```
 
 That downloads `lua-5.2.2-tests.tar.gz` from lua.org, verifies it against `testdata/lua-tests.sha256`, extracts it
-to `testdata/lua-tests/5.2.2/`, and applies `testdata/patches/5.2.2.patch`, which removes the cases go-lua doesn't
-support yet. Fetched suites are gitignored.
+to `testdata/lua-tests/5.2.2/`, and applies `testdata/patches/5.2.patch`, which removes the cases go-lua doesn't
+support yet. Patches are matched on the exact version first (`5.2.2.patch`), then on the minor version
+(`5.2.patch`). Fetched suites are gitignored.
 
 To run against another version, pass it to the script and to the tests:
 ```sh

@@ -236,7 +236,7 @@ type State struct {
 	hookCount             int
 	hooker                Hook
 	upValues              *openUpValue
-	errorFunction         int      // current error handling function (stack index)
+	errorFunction         int      // current error handling function (raw l.stack slot)
 	baseCallInfo          callInfo // callInfo for first level (go calling lua)
 	protectFunction       func()
 }
@@ -396,8 +396,7 @@ func (l *State) ProtectedCallWithContinuation(argCount, resultCount, errorFuncti
 	}
 	l.checkResults(argCount, resultCount)
 	if errorFunction != 0 {
-		apiCheckStackIndex(errorFunction, l.indexToValue(errorFunction))
-		errorFunction = l.AbsIndex(errorFunction)
+		errorFunction = l.stackSlot(errorFunction)
 	}
 
 	f := l.top - (argCount + 1)
@@ -545,6 +544,14 @@ func (l *State) AbsIndex(index int) int {
 	return l.top - l.callInfo.function + index
 }
 
+// stackSlot converts a valid, non-pseudo index into a raw l.stack slot. The
+// fields and helpers that index l.stack directly -- l.errorFunction among them
+// -- take slots, not indexes relative to the calling frame.
+func (l *State) stackSlot(index int) int {
+	apiCheckStackIndex(index, l.indexToValue(index))
+	return l.callInfo.function + l.AbsIndex(index)
+}
+
 // SetTop accepts any index, or 0, and sets the stack top to index. If the
 // new top is larger than the old one, then the new elements are filled with
 // nil. If index is 0, then all stack elements are removed.
@@ -577,8 +584,7 @@ func (l *State) SetTop(index int) {
 //
 // http://www.lua.org/manual/5.2/manual.html#lua_remove
 func (l *State) Remove(index int) {
-	apiCheckStackIndex(index, l.indexToValue(index))
-	i := l.callInfo.function + l.AbsIndex(index)
+	i := l.stackSlot(index)
 	copy(l.stack[i:l.top-1], l.stack[i+1:l.top])
 	l.top--
 }
@@ -589,8 +595,7 @@ func (l *State) Remove(index int) {
 //
 // http://www.lua.org/manual/5.2/manual.html#lua_insert
 func (l *State) Insert(index int) {
-	apiCheckStackIndex(index, l.indexToValue(index))
-	i := l.callInfo.function + l.AbsIndex(index)
+	i := l.stackSlot(index)
 	copy(l.stack[i+1:l.top+1], l.stack[i:l.top])
 	l.stack[i] = l.stack[l.top]
 }

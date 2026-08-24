@@ -76,7 +76,7 @@ func TestLua(t *testing.T) {
 		// {name: "pm"},
 		{name: "sort", nonPort: true}, // sort.lua depends on os.clock(), which is not yet implemented on Windows.
 		{name: "strings"},
-		// {name: "vararg"},
+		{name: "vararg"},
 		// {name: "verybig"},
 	}
 	for _, v := range tests {

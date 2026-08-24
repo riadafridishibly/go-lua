@@ -331,7 +331,10 @@ func (f *function) EncodeConstant(r, constant int) int {
 	if constant <= maxArgBx {
 		return f.encodeABx(opLoadConstant, r, constant)
 	}
-	pc := f.encodeABx(opLoadConstant, r, 0)
+	// The index does not fit in Bx, so it travels in a trailing EXTRAARG that
+	// opLoadConstantEx consumes. Emitting opLoadConstant here would load
+	// constant 0 and leave the EXTRAARG to reach the dispatch loop.
+	pc := f.encodeABx(opLoadConstantEx, r, 0)
 	f.encodeExtraArg(constant)
 	return pc
 }

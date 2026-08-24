@@ -154,7 +154,10 @@ var baseLibrary = []RegistryFunction{
 	{"error", func(l *State) int {
 		level := OptInteger(l, 2, 1)
 		l.SetTop(1)
-		if l.IsString(1) && level > 0 {
+		// Only a real string takes the position prefix. IsString would accept a
+		// number by coercion; any other object, numbers included, is raised
+		// untouched so that pcall hands it back unchanged.
+		if l.TypeOf(1) == TypeString && level > 0 {
 			Where(l, level)
 			l.PushValue(1)
 			l.Concat(2)
