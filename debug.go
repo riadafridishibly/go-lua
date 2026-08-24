@@ -140,16 +140,31 @@ func (l *State) errorMessage() {
 // without consuming it: the Lua object stays on the stack so that
 // setErrorObject can hand it back to the protected caller unchanged.
 func (l *State) errorText(index int) string {
-	if s, ok := l.indexToValue(index).(string); ok {
+	index = l.AbsIndex(index)
+	if s, ok := toString(l.indexToValue(index)); ok {
 		return s
 	}
-	index = l.AbsIndex(index)
-	s, ok := ToStringMeta(l, index)
-	l.Pop(1)
-	if !ok {
-		return fmt.Sprintf("(error object is a %s value)", TypeNameOf(l, index))
+	if s, ok := l.renderWithToString(index); ok {
+		return s
 	}
-	return s
+	return fmt.Sprintf("(error object is a %s value)", TypeNameOf(l, index))
+}
+
+// renderWithToString calls the __tostring metamethod of the object at index, if
+// it has one. That metamethod is Lua code and can itself raise, so it runs
+// protected and with the message handler detached: an error inside it must
+// neither replace the object being propagated nor re-enter errorMessage and run
+// the handler a second time.
+func (l *State) renderWithToString(index int) (s string, ok bool) {
+	callInfo, top, errorFunction := l.callInfo, l.top, l.errorFunction
+	l.errorFunction = 0
+	err := l.protect(func() {
+		if CallMeta(l, index, "__tostring") {
+			s, ok = l.ToString(-1)
+		}
+	})
+	l.callInfo, l.top, l.errorFunction = callInfo, top, errorFunction
+	return s, ok && err == nil
 }
 
 // SetDebugHook sets the debugging hook function.

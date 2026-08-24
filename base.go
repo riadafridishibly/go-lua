@@ -117,11 +117,8 @@ func (r *genericReader) Read(b []byte) (n int, err error) {
 var baseLibrary = []RegistryFunction{
 	{"assert", func(l *State) int {
 		if !l.ToBoolean(1) {
-			CheckAny(l, 1)
-			l.Remove(1)
-			l.PushString("assertion failed!")
-			l.SetTop(1) // leave only the message, the default one if none was given
-			return baseError(l)
+			Errorf(l, "%s", OptString(l, 2, "assertion failed!"))
+			panic("unreachable")
 		}
 		return l.Top()
 	}},

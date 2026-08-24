@@ -7,11 +7,11 @@ import (
 	"time"
 )
 
-// runLua runs src in a fresh state with the standard libraries open, failing the
-// test if it errors. It runs on its own goroutine because a regression in the
-// error path can loop forever rather than return, and a bare call would wedge
-// the whole package instead of reporting one case.
-func runLua(t *testing.T, src string) {
+// doString runs src in a fresh state with the standard libraries open and
+// returns the resulting error. It runs on its own goroutine because a
+// regression in the error path can loop forever rather than return, and a bare
+// call would wedge the whole package instead of reporting one case.
+func doString(t *testing.T, src string) error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
@@ -26,11 +26,18 @@ func runLua(t *testing.T, src string) {
 	}()
 	select {
 	case err := <-done:
-		if err != nil {
-			t.Errorf("%s\n  %s", src, err)
-		}
+		return err
 	case <-time.After(10 * time.Second):
 		t.Fatalf("timed out, likely looping in the error path: %s", src)
+		return nil
+	}
+}
+
+// runLua runs src with doString, failing the test if it errors.
+func runLua(t *testing.T, src string) {
+	t.Helper()
+	if err := doString(t, src); err != nil {
+		t.Errorf("%s\n  %s", src, err)
 	}
 }
 
@@ -78,16 +85,19 @@ func TestErrorPositionPrefix(t *testing.T) {
 	}
 }
 
-// TestAssertMessageObject checks that assert forwards its message the way error
-// at level 1 would: a string is prefixed with the position, anything else is
-// raised untouched. It used to run the message through OptString, which raises
-// on a non-string.
-func TestAssertMessageObject(t *testing.T) {
+// TestAssertMessageFollowsLua52 checks that assert builds its message the way
+// PUC 5.2.2 does, with luaL_optstring: a missing or nil message becomes the
+// default, a number is coerced, and anything else is an argument error. 5.3
+// raises the message object untouched instead, which would leave a 5.2 script
+// calling assert(cond, maybeNilMsg) with a nil error object.
+func TestAssertMessageFollowsLua52(t *testing.T) {
 	for _, src := range []string{
 		`local ok, e = pcall(function() assert(false, {tag = "x"}) end)
-		 assert(ok == false and type(e) == "table" and e.tag == "x")`,
+		 assert(ok == false and type(e) == "string" and e:sub(-28) == "(string expected, got table)")`,
+		`local ok, e = pcall(function() assert(false, nil) end)
+		 assert(ok == false and type(e) == "string" and e:sub(-17) == "assertion failed!")`,
 		`local ok, e = pcall(function() assert(nil, 42) end)
-		 assert(ok == false and e == 42 and type(e) == "number")`,
+		 assert(ok == false and type(e) == "string" and e:sub(-2) == "42")`,
 		`local ok, e = pcall(function() assert(false) end)
 		 assert(ok == false and type(e) == "string" and e:sub(-17) == "assertion failed!")`,
 		`local ok, e = pcall(function() assert(false, "boom") end)
@@ -164,5 +174,49 @@ func TestErrorTextForUnrenderableObject(t *testing.T) {
 	}
 	if l.TypeOf(-1) != TypeTable {
 		t.Errorf("got a %s on the stack, want the original table", TypeNameOf(l, -1))
+	}
+}
+
+// TestRaisingToStringLeavesErrorObjectAlone covers an error object whose
+// __tostring raises. Rendering the Go-side error text runs that metamethod, so
+// it must run protected and with the message handler detached: a raise there
+// must neither replace the object the protected caller receives nor call the
+// handler a second time.
+func TestRaisingToStringLeavesErrorObjectAlone(t *testing.T) {
+	for _, src := range []string{
+		`local obj = setmetatable({}, {__tostring = function() error("inner") end})
+		 local ok, e = pcall(function() error(obj) end)
+		 assert(ok == false and e == obj, "pcall returned a " .. type(e))`,
+		`local obj
+		 obj = setmetatable({}, {__tostring = function() error(obj) end})
+		 local n = 0
+		 local ok, e = xpcall(function() error(obj) end, function(m) n = n + 1; return m end)
+		 assert(ok == false and e == obj, "xpcall returned a " .. type(e))
+		 assert(n == 1, "handler ran " .. n .. " times, want 1")`,
+	} {
+		runLua(t, src)
+	}
+}
+
+// TestErrorTextForObjectWithoutToString covers the Go-side error text for an
+// object with no __tostring. ToStringMeta renders such an object as
+// "table: 0x...", an address that differs between runs, so the type-name
+// fallback has to apply whenever there is no __tostring at all.
+func TestErrorTextForObjectWithoutToString(t *testing.T) {
+	for src, want := range map[string]string{
+		`error({})`:    "(error object is a table value)",
+		`error(print)`: "(error object is a function value)",
+		`error(setmetatable({}, {__tostring = function() error("x") end}))`: "(error object is a table value)",
+		`error(42)`: "42",
+		`error(setmetatable({}, {__tostring = function() return "ok" end}))`: "ok",
+	} {
+		err := doString(t, src)
+		if err == nil {
+			t.Errorf("%s: expected an error", src)
+			continue
+		}
+		if !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("%s: got %q, want it to end with %q", src, err, want)
+		}
 	}
 }

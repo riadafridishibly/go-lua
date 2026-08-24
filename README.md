@@ -16,13 +16,14 @@ raised value survives `pcall` intact:
 
 - **Non-string error objects survive a raise.** `errorMessage` rendered the object with `CheckString`, which
   raises on anything but a string and so replaced the object with a `string expected, got table` message.
-  It now renders the text without consuming the value, honouring `__tostring` and falling back to PUC's own
-  `(error object is a %s value)`.
+  It now renders the text without consuming the value. A `__tostring` metamethod is honoured, but it is Lua
+  code that can itself raise, so it runs protected and with the message handler detached: an error inside it
+  neither replaces the object being propagated nor calls the handler a second time. Objects with no
+  `__tostring`, and metamethods that fail or return a non-string, fall back to `(error object is a %s value)`
+  rather than to a rendered heap address.
 - **`xpcall` calls the handler it was given.** `ProtectedCallWithContinuation` stored `errorFunction` as an API
   index, but `errorMessage` reads it as a raw `l.stack` slot. `xpcall` passes index 1, so the handler resolved to
   whatever sat near the stack bottom — usually the running chunk, which re-entered itself and looped forever.
-- **`assert(false, obj)` propagates its message object** instead of forcing it through `OptString`. It now
-  mirrors PUC's `luaB_assert`, delegating to `error` at level 1.
 - **`error(v)` prefixes the position only for a real string.** The guard was `IsString`, which accepts numbers by
   coercion, so `error(42)` came back as `"chunk:1: 42"`. It is now `TypeOf(1) == TypeString`, and `error(42)`
   returns the number `42`.
