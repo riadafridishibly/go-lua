@@ -2,35 +2,70 @@ package lua
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
-// doString runs src in a fresh state with the standard libraries open and
-// returns the resulting error. It runs on its own goroutine because a
+// luaTestTimeout is how long one case may run before the harness gives up on
+// it. The interpreter-side bail fires first, so a looping case stops burning a
+// core before the harness reports it.
+const luaTestTimeout = 10 * time.Second
+
+// newTestState returns a fresh state with the standard libraries open and a
+// count hook that abandons the goroutine once deadline passes. Interpreter
+// dispatch has no cancellation point, and l.protect turns every panic into a
+// Lua error that an enclosing pcall can swallow, so raising cannot break a loop
+// in the error path. runtime.Goexit can: recover reports nil while it unwinds,
+// so nothing inside the VM absorbs it.
+func newTestState(deadline time.Time) *State {
+	l := NewState()
+	OpenLibraries(l)
+	SetDebugHook(l, func(*State, Debug) {
+		if time.Now().After(deadline) {
+			runtime.Goexit()
+		}
+	}, MaskCount, 100000)
+	return l
+}
+
+// runIsolated runs f against a fresh state on its own goroutine, because a
 // regression in the error path can loop forever rather than return, and a bare
-// call would wedge the whole package instead of reporting one case.
-func doString(t *testing.T, src string) error {
+// call would wedge the whole package instead of reporting one case. f reports
+// its own failures with t.Errorf: t.Fatalf belongs to the test goroutine.
+func runIsolated(t *testing.T, what string, f func(l *State)) {
 	t.Helper()
-	done := make(chan error, 1)
+	done := make(chan any, 1)
 	go func() {
+		finished := false
 		defer func() {
 			if r := recover(); r != nil {
-				done <- fmt.Errorf("panic: %v", r)
+				done <- r
+			} else if finished {
+				done <- nil
 			}
+			// The deadline hook sends nothing, leaving the receive below to
+			// report the timeout after the goroutine has already stopped.
 		}()
-		l := NewState()
-		OpenLibraries(l)
-		done <- DoString(l, src)
+		f(newTestState(time.Now().Add(luaTestTimeout)))
+		finished = true
 	}()
 	select {
-	case err := <-done:
-		return err
-	case <-time.After(10 * time.Second):
-		t.Fatalf("timed out, likely looping in the error path: %s", src)
-		return nil
+	case r := <-done:
+		if r != nil {
+			t.Errorf("%s\n  panic: %v", what, r)
+		}
+	case <-time.After(luaTestTimeout + 2*time.Second):
+		t.Fatalf("timed out, likely looping in the error path: %s", what)
 	}
+}
+
+// doString runs src in an isolated state and returns the resulting error.
+func doString(t *testing.T, src string) (err error) {
+	t.Helper()
+	runIsolated(t, src, func(l *State) { err = DoString(l, src) })
+	return err
 }
 
 // runLua runs src with doString, failing the test if it errors.
@@ -139,42 +174,47 @@ func TestXpcallCallsItsHandler(t *testing.T) {
 // error function through the same index rules as every other API entry point.
 func TestProtectedCallHandlerIndexForms(t *testing.T) {
 	for _, index := range []int{-2, 1} {
-		l := NewState()
-		OpenLibraries(l)
-		called := false
-		l.PushGoFunction(func(l *State) int {
-			called = true
-			l.PushString("handled")
-			return 1
+		runIsolated(t, fmt.Sprintf("ProtectedCall with handler index %d", index), func(l *State) {
+			called := false
+			l.PushGoFunction(func(l *State) int {
+				called = true
+				l.PushString("handled")
+				return 1
+			})
+			if err := LoadString(l, `error("boom")`); err != nil {
+				t.Errorf("index %d: load: %s", index, err)
+				return
+			}
+			if err := l.ProtectedCall(0, 1, index); err == nil {
+				t.Errorf("index %d: expected an error", index)
+			}
+			if !called {
+				t.Errorf("index %d: error handler was not called", index)
+			}
+			if s, ok := l.ToString(-1); !ok || s != "handled" {
+				t.Errorf("index %d: got %q, want the handler's result", index, s)
+			}
 		})
-		LoadString(l, `error("boom")`)
-		if err := l.ProtectedCall(0, 1, index); err == nil {
-			t.Errorf("index %d: expected an error", index)
-		}
-		if !called {
-			t.Errorf("index %d: error handler was not called", index)
-		}
-		if s, ok := l.ToString(-1); !ok || s != "handled" {
-			t.Errorf("index %d: got %q, want the handler's result", index, s)
-		}
 	}
 }
 
 // TestErrorTextForUnrenderableObject checks the PUC fallback for an object that
 // has no string form at all.
 func TestErrorTextForUnrenderableObject(t *testing.T) {
-	l := NewState()
-	OpenLibraries(l)
-	err := DoString(l, `error(setmetatable({}, {__tostring = function() return {} end}))`)
-	if err == nil {
-		t.Fatal("expected an error")
-	}
-	if want := "(error object is a table value)"; !strings.HasSuffix(err.Error(), want) {
-		t.Errorf("got %q, want it to end with %q", err.Error(), want)
-	}
-	if l.TypeOf(-1) != TypeTable {
-		t.Errorf("got a %s on the stack, want the original table", TypeNameOf(l, -1))
-	}
+	const src = `error(setmetatable({}, {__tostring = function() return {} end}))`
+	runIsolated(t, src, func(l *State) {
+		err := DoString(l, src)
+		if err == nil {
+			t.Errorf("%s: expected an error", src)
+			return
+		}
+		if want := "(error object is a table value)"; !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("got %q, want it to end with %q", err.Error(), want)
+		}
+		if l.TypeOf(-1) != TypeTable {
+			t.Errorf("got a %s on the stack, want the original table", TypeNameOf(l, -1))
+		}
+	})
 }
 
 // TestRaisingToStringLeavesErrorObjectAlone covers an error object whose

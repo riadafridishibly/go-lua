@@ -11,8 +11,12 @@ The motivation is to enable simple scripting of Go applications. For example, it
 Fork changes
 ------------
 
-This is a fork of [Shopify/go-lua](https://github.com/Shopify/go-lua) with the error path corrected so that a
-raised value survives `pcall` intact:
+This is a fork of [Shopify/go-lua](https://github.com/Shopify/go-lua). The module is renamed to
+`github.com/riadafridishibly/go-lua`; everything below is the complete list of behavioural differences.
+
+### Error path
+
+The error path is corrected so that a raised value survives `pcall` intact:
 
 - **Non-string error objects survive a raise.** `errorMessage` rendered the object with `CheckString`, which
   raises on anything but a string and so replaced the object with a `string expected, got table` message.
@@ -30,6 +34,21 @@ raised value survives `pcall` intact:
 
 The official Lua 5.2.2 suite shows an identical pass/fail set before and after these changes. The files still
 failing need the pattern engine, coroutines, or `io`, none of which go-lua implements.
+
+### Other fixes
+
+- **A constant index too large for `Bx` emits `LOADKX`.** `EncodeConstant` split such an index across a trailing
+  `EXTRAARG` but emitted `LOADK`, whose handler does not consume the follower. The register got constant 0 and
+  the orphaned `EXTRAARG` reached the dispatch loop, which panics on it. It now emits `opLoadConstantEx`, as
+  PUC's `luaK_codek` does. A table constructor with more than 262143 constants is enough to hit it.
+- **Line hooks no longer panic at function entry.** `traceExecution` indexed `lineInfo[savedPC-1]` while
+  `savedPC` was still 0, so entering a function with `MaskLine` armed panicked with `index out of range [-1]`,
+  and `currentLine` reported the previous instruction's line to anything calling `Info` from inside a hook.
+  `savedPC` is now advanced for the duration of the trace, as `callHook` already did, and line traces match
+  reference Lua.
+- **`XMove` is implemented.** Both call sites in `debug.go` stood behind an unconditional panic, so
+  `debug.gethook` and `debug.sethook` could not take their optional thread argument — there was no way to get a
+  thread onto the stack holding the weak-keyed `_HKEY` registry table.
 
 Usage
 -----

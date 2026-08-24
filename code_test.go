@@ -18,7 +18,11 @@ func TestEncodeConstantBeyondBx(t *testing.T) {
 		b.WriteString(strconv.Itoa(i))
 		b.WriteByte(',')
 	}
-	b.WriteString("}\nreturn t[#t], t[1]")
+	// Positions 1..last+1 hold the values 0..last, so the element at position
+	// maxArgBx+1 also has a constant index past Bx, and a value distinguishable
+	// from the constant 0 the buggy encoding loads.
+	wide := maxArgBx + 1
+	b.WriteString("}\nreturn t[#t], t[" + strconv.Itoa(wide) + "]")
 
 	l := NewState()
 	OpenLibraries(l)
@@ -28,10 +32,10 @@ func TestEncodeConstantBeyondBx(t *testing.T) {
 	if err := l.ProtectedCall(0, 2, 0); err != nil {
 		t.Fatalf("call: %s", err)
 	}
-	if got, _ := l.ToInteger(-2); got != last {
-		t.Errorf("last element: got %d, want %d", got, last)
+	if got, ok := l.ToInteger(-2); !ok || got != last {
+		t.Errorf("last element: got %d (ok = %v), want %d", got, ok, last)
 	}
-	if got, _ := l.ToInteger(-1); got != 0 {
-		t.Errorf("first element: got %d, want 0", got)
+	if got, ok := l.ToInteger(-1); !ok || got != wide-1 {
+		t.Errorf("element %d: got %d (ok = %v), want %d", wide, got, ok, wide-1)
 	}
 }
